@@ -84,6 +84,10 @@ namespace cAlgo.Robots
             public bool HasBeenRejected { get; set; }      // Le prix a été rejeté par l'OB
             public DateTime LastTestTime { get; set; }     // Quand il a été testé
             public bool IsConfirmed { get; set; }          // OB confirmé (peut être tradé)
+            
+            // NOUVELLE SAUCE ULTIME: Prix de la bougie initiale A pour vérifier la cassure
+            public double InitialCandleHigh { get; set; }  // Plus haut de la bougie A (engulfing initial)
+            public double InitialCandleLow { get; set; }   // Plus bas de la bougie A (engulfing initial)
         }
 
         // Support/Resistance Zone Structure
@@ -121,8 +125,8 @@ namespace cAlgo.Robots
 
         protected override void OnStart()
         {
-            Print("🚀 BystraBot ORDER BLOCKS - Version simple !");
-            Print($"📊 Stratégie: OB → Bougie opposée → OB confirmation → TRADE");
+            Print("🚀 BystraBot ORDER BLOCKS - Version SAUCE ULTIME !");
+            Print($"📊 Stratégie: OB → Bougie opposée → OB confirmation → CASSURE A → TRADE");
             Print($"💰 SL: {(UseDynamicSL ? "Dynamique (mèche)" : StopLossPips + " pips")} | TP: {TakeProfitPips} pips");
             Print($"🔍 Filtre: Max SL {MaxSLDistance} pips");
             Print($"📊 Limites journalières: Target +${DailyProfitTarget} | Limite -${DailyLossLimit}");
@@ -292,10 +296,14 @@ namespace cAlgo.Robots
                         CreatedTime = lastCompletedBarTime,
                         IsBullish = true,
                         TopPrice = Math.Max(prevOpen, currentClose),
-                        BottomPrice = Math.Min(prevOpen, currentClose)
+                        BottomPrice = Math.Min(prevOpen, currentClose),
+                        // SAUCE ULTIME: Stocker les prix de la bougie A (engulfing initial)
+                        InitialCandleHigh = Math.Max(prevHigh, currentHigh),  // Plus haut entre les 2 bougies
+                        InitialCandleLow = Math.Min(prevLow, currentLow)      // Plus bas entre les 2 bougies
                     };
                     waitingForOppositeCandle = true;
-                    Print($"📋 OB HAUSSIER ÉTAPE 1/3 - PROCHAINE bougie DOIT être rouge");
+                    Print($"📋 OB HAUSSIER ÉTAPE 1/4 - PROCHAINE bougie DOIT être rouge");
+                    Print($"🔍 Prix de référence A: High={pendingOrderBlock.InitialCandleHigh:F2} Low={pendingOrderBlock.InitialCandleLow:F2}");
                 }
                 else if (isBearishOB)
                 {
@@ -304,10 +312,14 @@ namespace cAlgo.Robots
                         CreatedTime = lastCompletedBarTime,
                         IsBullish = false,
                         TopPrice = Math.Max(prevOpen, currentClose),
-                        BottomPrice = Math.Min(prevOpen, currentClose)
+                        BottomPrice = Math.Min(prevOpen, currentClose),
+                        // SAUCE ULTIME: Stocker les prix de la bougie A (engulfing initial)
+                        InitialCandleHigh = Math.Max(prevHigh, currentHigh),  // Plus haut entre les 2 bougies
+                        InitialCandleLow = Math.Min(prevLow, currentLow)      // Plus bas entre les 2 bougies
                     };
                     waitingForOppositeCandle = true;
-                    Print($"📋 OB BAISSIER ÉTAPE 1/3 - PROCHAINE bougie DOIT être verte");
+                    Print($"📋 OB BAISSIER ÉTAPE 1/4 - PROCHAINE bougie DOIT être verte");
+                    Print($"🔍 Prix de référence A: High={pendingOrderBlock.InitialCandleHigh:F2} Low={pendingOrderBlock.InitialCandleLow:F2}");
                 }
             }
             else if (waitingForOppositeCandle)
@@ -354,7 +366,7 @@ namespace cAlgo.Robots
                     else
                     {
                         waitingForOppositeCandle = false;
-                        Print($"✅ OB ÉTAPE 2/3 - Bougie opposée OK - PROCHAINE bougie DOIT confirmer OB");
+                        Print($"✅ OB ÉTAPE 2/4 - Bougie opposée OK - PROCHAINE bougie DOIT confirmer OB");
                     }
                 }
                 else
@@ -391,7 +403,35 @@ namespace cAlgo.Robots
 
                 if (isConfirmingOB)
                 {
-                    // Vérifications des filtres
+                    // 🚀 SAUCE ULTIME - ÉTAPE 4: Vérifier que l'engulfing B casse le plus haut/bas de la bougie A
+                    bool breakoutConfirmed = false;
+                    
+                    if (pendingOrderBlock.IsBullish)
+                    {
+                        // LONG: L'engulfing B doit casser le PLUS HAUT de la bougie A
+                        breakoutConfirmed = (currentHigh > pendingOrderBlock.InitialCandleHigh);
+                        Print($"🔍 ÉTAPE 4/4 - Vérification cassure LONG:");
+                        Print($"🔍 High bougie B: {currentHigh:F2} vs High bougie A: {pendingOrderBlock.InitialCandleHigh:F2}");
+                        Print($"🔍 Cassure confirmée: {breakoutConfirmed} (B doit être > A)");
+                    }
+                    else
+                    {
+                        // SHORT: L'engulfing B doit casser le PLUS BAS de la bougie A
+                        breakoutConfirmed = (currentLow < pendingOrderBlock.InitialCandleLow);
+                        Print($"🔍 ÉTAPE 4/4 - Vérification cassure SHORT:");
+                        Print($"🔍 Low bougie B: {currentLow:F2} vs Low bougie A: {pendingOrderBlock.InitialCandleLow:F2}");
+                        Print($"🔍 Cassure confirmée: {breakoutConfirmed} (B doit être < A)");
+                    }
+
+                    if (!breakoutConfirmed)
+                    {
+                        Print($"❌ ÉTAPE 4/4 ÉCHOUÉE - Pas de cassure de la bougie A - OB annulé!");
+                        ResetOrderBlockState();
+                        lastCheckedBarTime = lastCompletedBarTime;
+                        return;
+                    }
+
+                    // Vérifications des filtres (seulement si cassure confirmée)
                     if (!ShouldTradeWithAsianBias(tradeDirection))
                     {
                         Print($"❌ {tradeDirection} REJETÉ - Contre biais asiatique! Session: {GetAsianDescription(lastAsianSession)}");
@@ -408,7 +448,7 @@ namespace cAlgo.Robots
                         return;
                     }
 
-                    Print($"🎯 OB ÉTAPE 3/3 CONFIRMÉ! {(tradeDirection == TradeType.Buy ? "LONG" : "SHORT")} EXÉCUTÉ!");
+                    Print($"🎯 OB ÉTAPE 4/4 CONFIRMÉ! SAUCE ULTIME ACTIVÉE! {(tradeDirection == TradeType.Buy ? "LONG" : "SHORT")} EXÉCUTÉ!");
 
                     // SL correct: Basé sur la bougie de CONFIRMATION (2ème engulfing)
                     double slPrice = tradeDirection == TradeType.Buy ?

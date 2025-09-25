@@ -10,3 +10,4 @@ c:\Users\rijat\Documents\cAlgo\Sources\Robots\Bystra Golden\Bystra Golden\obj\De
 c:\Users\rijat\Documents\cAlgo\Sources\Robots\Bystra Golden\Bystra Golden\obj\Debug\net6.0\refint\Bystra Golden.dll
 c:\Users\rijat\Documents\cAlgo\Sources\Robots\Bystra Golden\Bystra Golden\obj\Debug\net6.0\Bystra Golden.pdb
 c:\Users\rijat\Documents\cAlgo\Sources\Robots\Bystra Golden\Bystra Golden\obj\Debug\net6.0\ref\Bystra Golden.dll
+C:\Users\rijat\Documents\cAlgo\Sources\Robots\Bystra Golden\Bystra Golden\obj\Debug\net6.0\Bystra Golden.sourcelink.json
